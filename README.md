@@ -18,11 +18,17 @@ Install **Node.js 20+** and **npm 10+**.
 docker compose up -d
 ```
 
-This starts PostgreSQL 16 on `localhost:5432` with:
+This starts PostgreSQL 16 on `localhost:5433` (mapped from container port `5432` so it won't conflict with any local PostgreSQL on `5432`) with:
 
 - User: `celebration`
 - Password: `celebration_dev_password`
 - Database: `celebration_db`
+
+Set `DATABASE_URL` in `apps/api/.env` to use port `5433`:
+
+```env
+DATABASE_URL=postgresql://celebration:celebration_dev_password@localhost:5433/celebration_db?schema=public
+```
 
 ### Option B: Local PostgreSQL Installation (Without Docker)
 
