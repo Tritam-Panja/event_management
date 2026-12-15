@@ -1,0 +1,139 @@
+# Celebration & Surprise Booking Platform (Mumbai)
+
+Monorepo (`npm` workspaces) with:
+
+- `apps/web` — React 18, Vite, TypeScript (`strict`), Tailwind CSS, shadcn/ui, TanStack Query, React Router, React Hook Form, Zod
+- `apps/api` — Node.js 20+, Express, TypeScript (`strict`), Prisma 7 (`@prisma/adapter-pg`), PostgreSQL, Zod, Helmet, Pino, Vitest
+- `packages/shared` (`@celebration/shared`) — Shared Zod schemas, DTO types, role-permission map, money helpers (`formatINR`, `rupeesToPaise`)
+
+---
+
+## 1. Prerequisites & PostgreSQL Setup
+
+Install **Node.js 20+** and **npm 10+**.
+
+### Option A: Docker Compose (Recommended for quick local dev)
+
+```bash
+docker compose up -d
+```
+
+This starts PostgreSQL 16 on `localhost:5432` with:
+
+- User: `celebration`
+- Password: `celebration_dev_password`
+- Database: `celebration_db`
+
+### Option B: Local PostgreSQL Installation (Without Docker)
+
+1. **Windows**: Download the official PostgreSQL 16 installer from [postgresql.org/download/windows](https://www.postgresql.org/download/windows/) (or install via `winget install PostgreSQL.PostgreSQL.16`).
+2. **macOS**: `brew install postgresql@16 && brew services start postgresql@16`
+3. **Ubuntu/Debian**: `sudo apt update && sudo apt install -y postgresql postgresql-contrib`
+4. Create the database and user matching `apps/api/.env.example`:
+
+```sql
+CREATE USER celebration WITH PASSWORD 'celebration_dev_password';
+CREATE DATABASE celebration_db OWNER celebration;
+```
+
+Or connect as `postgres` and run:
+
+```bash
+psql -U postgres -c "CREATE USER celebration WITH PASSWORD 'celebration_dev_password';"
+psql -U postgres -c "CREATE DATABASE celebration_db OWNER celebration;"
+```
+
+---
+
+## 2. Environment Setup
+
+Copy the example files (already created for local dev and git-ignored):
+
+```bash
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env
+```
+
+### Mode A: Same-Origin (Default — Vite Dev Proxy in Dev, Nginx in Production)
+
+In this mode, `apps/web` uses relative URLs (`/api/...`) and Vite proxies `/api` and `/uploads` to `http://localhost:4000`. CORS is disabled on the API.
+
+**`apps/web/.env`**:
+
+```env
+VITE_API_URL=
+```
+
+**`apps/api/.env`** (relevant keys):
+
+```env
+NODE_ENV=development
+PORT=4000
+APP_URL=http://localhost:5173
+TRUST_PROXY=false
+CORS_ORIGINS=
+COOKIE_DOMAIN=
+COOKIE_SAMESITE=lax
+```
+
+_(In production behind Nginx on a single domain, set `NODE_ENV=production`, `TRUST_PROXY=1`, `APP_URL=https://yourdomain.com`, `CORS_ORIGINS=`, `COOKIE_SAMESITE=lax`.)_
+
+### Mode B: Separate Origins (CORS Mode)
+
+In this mode, `apps/web` (`http://localhost:5173`) sends requests directly to `http://localhost:4000` with `credentials: 'include'`.
+
+**`apps/web/.env`**:
+
+```env
+VITE_API_URL=http://localhost:4000
+```
+
+**`apps/api/.env`** (relevant keys):
+
+```env
+NODE_ENV=development
+PORT=4000
+APP_URL=http://localhost:5173
+TRUST_PROXY=false
+CORS_ORIGINS=http://localhost:5173
+COOKIE_DOMAIN=
+COOKIE_SAMESITE=lax
+```
+
+> **Note on `COOKIE_SAMESITE=none`**: Browsers require `Secure: true` (HTTPS) when `SameSite=none`. In local HTTP dev (`localhost:5173` -> `localhost:4000`), `localhost` is same-site, so `COOKIE_SAMESITE=lax` works over HTTP with `credentials: 'include'`.
+
+---
+
+## 3. Running & Testing
+
+```bash
+# Install all workspace dependencies
+npm install
+
+# Generate Prisma Client
+npm run db:generate -w @celebration/api
+
+# Run both apps/api (port 4000) and apps/web (port 5173)
+npm run dev
+```
+
+Open `http://localhost:5173` to view the Health Check page.
+
+### Other Workspace Scripts
+
+```bash
+npm run typecheck   # Typecheck shared, api, and web
+npm run lint        # ESLint across all workspaces
+npm run format      # Prettier write
+npm run test        # Run Vitest suite (pure unit tests run without a database)
+npm run build       # Production build: shared -> api -> web
+npm start           # Start compiled API server (apps/api/dist/server.js)
+npm run db:migrate  # Run Prisma migrations (requires PostgreSQL)
+npm run db:seed     # Run seed script (requires PostgreSQL)
+npm run db:studio   # Open Prisma Studio (requires PostgreSQL)
+```
+
+### Tests & Database Requirements
+
+- **Pure unit tests** (`apps/api/tests/unit.test.ts`): Test `@celebration/shared` helpers, Zod env parsing, and central error handling. **No database required.**
+- **Integration / health DB checks**: Require PostgreSQL running (`docker compose up -d` or local Postgres).

@@ -1,0 +1,114 @@
+import express, {
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import rateLimit from 'express-rate-limit';
+import type { ApiSuccess, HealthResponse } from '@celebration/shared';
+import { getEnv, type Env } from './lib/env.js';
+import { prisma } from './lib/db.js';
+import { httpLogger, logger } from './lib/logger.js';
+import { getCookieOptions } from './lib/cookies.js';
+import { RateLimitError } from './lib/errors.js';
+import { requestIdMiddleware } from './lib/middleware/requestId.js';
+import { createOriginCheckMiddleware } from './lib/middleware/originCheck.js';
+import { errorHandler, notFoundHandler } from './lib/middleware/errorHandler.js';
+
+const WEBHOOK_PREFIX = '/api/payments/webhook/';
+
+export function createApp(env: Env = getEnv()): express.Express {
+  const app = express();
+
+  app.set('trust proxy', env.TRUST_PROXY);
+  app.disable('x-powered-by');
+
+  app.use(requestIdMiddleware);
+  app.use(httpLogger);
+  app.use(helmet() as unknown as RequestHandler);
+
+  app.use(
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: 300,
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+      handler: (_req, _res, next) => {
+        next(new RateLimitError());
+      },
+    }),
+  );
+
+  app.use(cookieParser());
+
+  if (env.CORS_ORIGINS.length > 0) {
+    const allowedOrigins = new Set(env.CORS_ORIGINS.map((origin) => new URL(origin).origin));
+    const corsMiddleware = cors({
+      origin(origin, callback) {
+        // Non-browser or same-origin requests without Origin header
+        if (!origin) {
+          callback(null, false);
+          return;
+        }
+        callback(null, allowedOrigins.has(origin));
+      },
+      credentials: true,
+      methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+    });
+
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (req.path.startsWith(WEBHOOK_PREFIX)) {
+        next();
+        return;
+      }
+      corsMiddleware(req, res, next);
+    });
+  }
+
+  app.use(express.json({ limit: '1mb' }) as unknown as RequestHandler);
+  app.use(createOriginCheckMiddleware(env));
+
+  app.get('/api/health', async (req: Request, res: Response<ApiSuccess<HealthResponse>>) => {
+    let database: 'connected' | 'disconnected' = 'disconnected';
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      database = 'connected';
+    } catch (error) {
+      logger.warn({ err: error, requestId: req.id }, 'Database health check failed');
+    }
+
+    const status = database === 'connected' ? 'ok' : 'degraded';
+    const payload: HealthResponse = {
+      status,
+      timestamp: new Date().toISOString(),
+      database,
+    };
+
+    if (env.NODE_ENV !== 'production') {
+      const requestHasCookie = Boolean(req.cookies?.health_probe);
+      res.cookie('health_probe', '1', getCookieOptions(env));
+      payload.devInfo = {
+        nodeEnv: env.NODE_ENV,
+        corsMode: env.CORS_ORIGINS.length > 0 ? 'cors' : 'same-origin',
+        cookieSameSite: env.COOKIE_SAMESITE,
+        cookieSecure: false,
+        trustProxy: env.TRUST_PROXY,
+        requestHasCookie,
+      };
+    }
+
+    res.status(database === 'connected' ? 200 : 503).json({
+      ok: true,
+      data: payload,
+    });
+  });
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
