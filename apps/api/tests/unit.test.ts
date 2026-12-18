@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NextFunction, Request, Response } from 'express';
 import {
+  adminLoginSchema,
   formatINR,
   hasPermission,
   PERMISSIONS,
@@ -10,6 +11,14 @@ import {
 import { parseEnv } from '../src/lib/env.js';
 import { NotFoundError, ValidationError } from '../src/lib/errors.js';
 import { errorHandler } from '../src/lib/middleware/errorHandler.js';
+import {
+  getSessionTtlMs,
+  isRateLimitLocked,
+  LOCKOUT_MAX_ATTEMPTS,
+  LOCKOUT_WINDOW_MS,
+  SESSION_REFRESH_THROTTLE_MS,
+  shouldRefreshSession,
+} from '../src/modules/auth/service.js';
 
 /**
  * Pure unit tests: these do NOT require a running PostgreSQL database.
@@ -37,7 +46,75 @@ describe('Shared money & role helpers (no DB)', () => {
     expect(hasPermission('GUEST', PERMISSIONS.CATALOGUE_READ)).toBe(true);
     expect(hasPermission('GUEST', PERMISSIONS.BOOKING_CREATE)).toBe(false);
     expect(hasPermission('CUSTOMER', PERMISSIONS.BOOKING_CREATE)).toBe(true);
-    expect(hasPermission('ADMIN', PERMISSIONS.AUDIT_READ)).toBe(true);
+    expect(hasPermission('CUSTOMER', PERMISSIONS.BOOKINGS_READ)).toBe(false);
+
+    // STAFF allowed
+    expect(hasPermission('STAFF', PERMISSIONS.BOOKINGS_READ)).toBe(true);
+    expect(hasPermission('STAFF', PERMISSIONS.BOOKINGS_UPDATE_STATUS)).toBe(true);
+    expect(hasPermission('STAFF', PERMISSIONS.BOOKINGS_MANUAL_PAYMENT)).toBe(true);
+    expect(hasPermission('STAFF', PERMISSIONS.CATALOGUE_EDIT_TEXT)).toBe(true);
+    expect(hasPermission('STAFF', PERMISSIONS.SLOTS_MANAGE)).toBe(true);
+    expect(hasPermission('STAFF', PERMISSIONS.REVIEWS_MODERATE)).toBe(true);
+    expect(hasPermission('STAFF', PERMISSIONS.LEADS_MANAGE)).toBe(true);
+
+    // STAFF denied
+    expect(hasPermission('STAFF', PERMISSIONS.CATALOGUE_EDIT_PRICE)).toBe(false);
+    expect(hasPermission('STAFF', PERMISSIONS.COUPONS_MANAGE)).toBe(false);
+    expect(hasPermission('STAFF', PERMISSIONS.REFUNDS_CREATE)).toBe(false);
+    expect(hasPermission('STAFF', PERMISSIONS.SERVICE_AREAS_MANAGE)).toBe(false);
+    expect(hasPermission('STAFF', PERMISSIONS.SETTINGS_MANAGE)).toBe(false);
+    expect(hasPermission('STAFF', PERMISSIONS.STAFF_MANAGE)).toBe(false);
+    expect(hasPermission('STAFF', PERMISSIONS.AUDIT_READ)).toBe(false);
+
+    // ADMIN has everything
+    for (const permission of Object.values(PERMISSIONS)) {
+      expect(hasPermission('ADMIN', permission)).toBe(true);
+    }
+  });
+
+  it('validates and lowercases adminLoginSchema email', () => {
+    const parsed = adminLoginSchema.parse({
+      email: '  Admin@Example.COM ',
+      password: 'secret-password',
+    });
+    expect(parsed.email).toBe('admin@example.com');
+  });
+});
+
+describe('Auth lockout & session expiry logic (no DB)', () => {
+  it('locks after 5 attempts within 15 minutes and unlocks after 15 minutes', () => {
+    const now = new Date('2026-12-18T10:00:00Z');
+    expect(isRateLimitLocked(null, now)).toBe(false);
+    expect(
+      isRateLimitLocked({ count: LOCKOUT_MAX_ATTEMPTS - 1, windowStart: now }, now),
+    ).toBe(false);
+
+    const fiveMinAgo = new Date(now.getTime() - 5 * 60 * 1000);
+    expect(
+      isRateLimitLocked({ count: LOCKOUT_MAX_ATTEMPTS, windowStart: fiveMinAgo }, now),
+    ).toBe(true);
+
+    const sixteenMinAgo = new Date(now.getTime() - LOCKOUT_WINDOW_MS - 1000);
+    expect(
+      isRateLimitLocked({ count: LOCKOUT_MAX_ATTEMPTS, windowStart: sixteenMinAgo }, now),
+    ).toBe(false);
+  });
+
+  it('computes role-based session TTLs and 1-minute sliding refresh throttle', () => {
+    const adminTtl = getSessionTtlMs('ADMIN');
+    const staffTtl = getSessionTtlMs('STAFF');
+    const customerTtl = getSessionTtlMs('CUSTOMER');
+
+    expect(adminTtl).toBe(8 * 60 * 60 * 1000);
+    expect(staffTtl).toBe(8 * 60 * 60 * 1000);
+    expect(customerTtl).toBe(30 * 24 * 60 * 60 * 1000);
+
+    const now = new Date('2026-12-18T10:00:00Z');
+    const justIssuedExpires = new Date(now.getTime() + adminTtl);
+    expect(shouldRefreshSession(justIssuedExpires, adminTtl, now)).toBe(false);
+
+    const twoMinLater = new Date(now.getTime() + SESSION_REFRESH_THROTTLE_MS + 60_000);
+    expect(shouldRefreshSession(justIssuedExpires, adminTtl, twoMinLater)).toBe(true);
   });
 });
 

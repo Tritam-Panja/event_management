@@ -42,6 +42,12 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
   const json = (await response.json()) as ApiResponse<T>;
 
+  if (response.status === 401 && path.startsWith('/api/admin') && typeof window !== 'undefined') {
+    if (window.location.pathname !== '/admin/login') {
+      window.location.assign('/admin/login');
+    }
+  }
+
   if (!response.ok && json.ok === false) {
     throw new ApiClientError(
       response.status,

@@ -7,19 +7,29 @@ export type StoredRole = (typeof STORED_ROLES)[number];
 export type Role = StoredRole | 'GUEST';
 
 export const PERMISSIONS = {
+  // Public / customer permissions
   CATALOGUE_READ: 'catalogue:read',
-  CATALOGUE_WRITE: 'catalogue:write',
   AVAILABILITY_READ: 'availability:read',
-  AVAILABILITY_WRITE: 'availability:write',
+  CONTENT_READ: 'content:read',
   BOOKING_CREATE: 'booking:create',
   BOOKING_READ_OWN: 'booking:read:own',
-  BOOKING_READ_ALL: 'booking:read:all',
-  BOOKING_MANAGE: 'booking:manage',
   COUPON_VALIDATE: 'coupon:validate',
-  COUPON_WRITE: 'coupon:write',
-  CONTENT_READ: 'content:read',
-  CONTENT_WRITE: 'content:write',
-  AUDIT_READ: 'audit:read',
+
+  // Admin & Staff permissions
+  BOOKINGS_READ: 'bookings.read',
+  BOOKINGS_UPDATE_STATUS: 'bookings.update_status',
+  BOOKINGS_MANUAL_PAYMENT: 'bookings.manual_payment',
+  CATALOGUE_EDIT_TEXT: 'catalogue.edit_text',
+  CATALOGUE_EDIT_PRICE: 'catalogue.edit_price',
+  SLOTS_MANAGE: 'slots.manage',
+  COUPONS_MANAGE: 'coupons.manage',
+  REFUNDS_CREATE: 'refunds.create',
+  REVIEWS_MODERATE: 'reviews.moderate',
+  LEADS_MANAGE: 'leads.manage',
+  SERVICE_AREAS_MANAGE: 'service_areas.manage',
+  SETTINGS_MANAGE: 'settings.manage',
+  STAFF_MANAGE: 'staff.manage',
+  AUDIT_READ: 'audit.read',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -38,8 +48,13 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     PERMISSIONS.CATALOGUE_READ,
     PERMISSIONS.AVAILABILITY_READ,
     PERMISSIONS.CONTENT_READ,
-    PERMISSIONS.BOOKING_READ_ALL,
-    PERMISSIONS.BOOKING_MANAGE,
+    PERMISSIONS.BOOKINGS_READ,
+    PERMISSIONS.BOOKINGS_UPDATE_STATUS,
+    PERMISSIONS.BOOKINGS_MANUAL_PAYMENT,
+    PERMISSIONS.CATALOGUE_EDIT_TEXT,
+    PERMISSIONS.SLOTS_MANAGE,
+    PERMISSIONS.REVIEWS_MODERATE,
+    PERMISSIONS.LEADS_MANAGE,
   ],
   ADMIN: Object.values(PERMISSIONS),
 };

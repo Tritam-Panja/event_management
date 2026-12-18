@@ -8,7 +8,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
-import type { ApiSuccess, HealthResponse } from '@celebration/shared';
+import { PERMISSIONS, type ApiSuccess, type HealthResponse } from '@celebration/shared';
 import { getEnv, type Env } from './lib/env.js';
 import { prisma } from './lib/db.js';
 import { httpLogger, logger } from './lib/logger.js';
@@ -16,7 +16,9 @@ import { getCookieOptions } from './lib/cookies.js';
 import { RateLimitError } from './lib/errors.js';
 import { requestIdMiddleware } from './lib/middleware/requestId.js';
 import { createOriginCheckMiddleware } from './lib/middleware/originCheck.js';
+import { attachUser, requireAuth, requirePermission, requireRole } from './lib/middleware/auth.js';
 import { errorHandler, notFoundHandler } from './lib/middleware/errorHandler.js';
+import { authRouter } from './modules/auth/routes.js';
 
 const WEBHOOK_PREFIX = '/api/payments/webhook/';
 
@@ -71,6 +73,31 @@ export function createApp(env: Env = getEnv()): express.Express {
 
   app.use(express.json({ limit: '1mb' }) as unknown as RequestHandler);
   app.use(createOriginCheckMiddleware(env));
+  app.use(attachUser);
+
+  app.use('/api/auth', authRouter);
+
+  if (env.NODE_ENV !== 'production') {
+    app.get(
+      '/api/admin/_probe/bookings',
+      requireAuth,
+      requireRole('ADMIN', 'STAFF'),
+      requirePermission(PERMISSIONS.BOOKINGS_READ),
+      (_req: Request, res: Response<ApiSuccess<{ access: 'granted' }>>) => {
+        res.status(200).json({ ok: true, data: { access: 'granted' } });
+      },
+    );
+
+    app.get(
+      '/api/admin/_probe/audit',
+      requireAuth,
+      requireRole('ADMIN', 'STAFF'),
+      requirePermission(PERMISSIONS.AUDIT_READ),
+      (_req: Request, res: Response<ApiSuccess<{ access: 'granted' }>>) => {
+        res.status(200).json({ ok: true, data: { access: 'granted' } });
+      },
+    );
+  }
 
   app.get('/api/health', async (req: Request, res: Response<ApiSuccess<HealthResponse>>) => {
     let database: 'connected' | 'disconnected' = 'disconnected';
