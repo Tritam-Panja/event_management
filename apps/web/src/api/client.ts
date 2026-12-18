@@ -68,3 +68,36 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
   return json.data;
 }
+
+export async function apiUpload<T>(path: string, file: File): Promise<T> {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const response = await fetch(buildApiUrl(path), {
+    method: 'POST',
+    body: formData,
+    credentials: 'include',
+  });
+
+  const json = (await response.json()) as ApiResponse<T>;
+
+  if (response.status === 401 && path.startsWith('/api/admin') && typeof window !== 'undefined') {
+    if (window.location.pathname !== '/admin/login') {
+      window.location.assign('/admin/login');
+    }
+  }
+
+  if (!response.ok || json.ok === false) {
+    if (json.ok === false) {
+      throw new ApiClientError(
+        response.status,
+        json.error.code,
+        json.error.message,
+        json.error.details,
+      );
+    }
+    throw new ApiClientError(response.status, 'UPLOAD_FAILED', 'Upload failed');
+  }
+
+  return json.data;
+}

@@ -3,6 +3,10 @@ import { PERMISSIONS } from '@celebration/shared';
 import { AdminGuard, PermissionGuard } from '@/features/auth/AdminGuard';
 import { AdminLayout } from './AdminLayout';
 import { AdminSectionPlaceholder } from './AdminSectionPlaceholder';
+import { AddonsPage } from '@/features/catalogue/AddonsPage';
+import { CategoriesPage } from '@/features/catalogue/CategoriesPage';
+import { ExperienceEditorPage } from '@/features/catalogue/ExperienceEditorPage';
+import { ExperiencesPage } from '@/features/catalogue/ExperiencesPage';
 
 export default function AdminRoutes() {
   return (
@@ -24,10 +28,31 @@ export default function AdminRoutes() {
             path="catalogue"
             element={
               <PermissionGuard permission={PERMISSIONS.CATALOGUE_EDIT_TEXT}>
-                <AdminSectionPlaceholder
-                  title="Catalogue Copy"
-                  description="Edit experience descriptions, FAQs, and media."
-                />
+                <ExperiencesPage />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="catalogue/:id"
+            element={
+              <PermissionGuard permission={PERMISSIONS.CATALOGUE_EDIT_TEXT}>
+                <ExperienceEditorPage />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="categories"
+            element={
+              <PermissionGuard permission={PERMISSIONS.CATALOGUE_EDIT_TEXT}>
+                <CategoriesPage />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="addons"
+            element={
+              <PermissionGuard permission={PERMISSIONS.CATALOGUE_EDIT_TEXT}>
+                <AddonsPage />
               </PermissionGuard>
             }
           />

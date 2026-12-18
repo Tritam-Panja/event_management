@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import express, {
   type NextFunction,
   type Request,
@@ -13,12 +14,14 @@ import { getEnv, type Env } from './lib/env.js';
 import { prisma } from './lib/db.js';
 import { httpLogger, logger } from './lib/logger.js';
 import { getCookieOptions } from './lib/cookies.js';
-import { RateLimitError } from './lib/errors.js';
+import { RateLimitError, NotFoundError } from './lib/errors.js';
 import { requestIdMiddleware } from './lib/middleware/requestId.js';
 import { createOriginCheckMiddleware } from './lib/middleware/originCheck.js';
 import { attachUser, requireAuth, requirePermission, requireRole } from './lib/middleware/auth.js';
 import { errorHandler, notFoundHandler } from './lib/middleware/errorHandler.js';
 import { authRouter } from './modules/auth/routes.js';
+import { catalogueAdminRouter, uploadsAdminRouter } from './modules/catalogue/routes.js';
+import { getUploadRoot } from './modules/catalogue/upload.js';
 
 const WEBHOOK_PREFIX = '/api/payments/webhook/';
 
@@ -75,7 +78,38 @@ export function createApp(env: Env = getEnv()): express.Express {
   app.use(createOriginCheckMiddleware(env));
   app.use(attachUser);
 
+  const uploadRoot = getUploadRoot(env.UPLOAD_DIR);
+  fs.mkdirSync(uploadRoot, { recursive: true });
+  app.use(
+    '/uploads',
+    (req: Request, _res: Response, next: NextFunction) => {
+      let decoded = req.path;
+      try {
+        decoded = decodeURIComponent(req.path);
+      } catch {
+        next(new NotFoundError('File not found'));
+        return;
+      }
+      if (decoded.includes('..') || decoded.includes('\\')) {
+        next(new NotFoundError('File not found'));
+        return;
+      }
+      next();
+    },
+    express.static(uploadRoot, {
+      maxAge: '365d',
+      immutable: true,
+      dotfiles: 'deny',
+      fallthrough: false,
+      setHeaders: (res) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+      },
+    }) as unknown as RequestHandler,
+  );
+
   app.use('/api/auth', authRouter);
+  app.use('/api/admin/catalogue', catalogueAdminRouter);
+  app.use('/api/admin/uploads', uploadsAdminRouter);
 
   if (env.NODE_ENV !== 'production') {
     app.get(

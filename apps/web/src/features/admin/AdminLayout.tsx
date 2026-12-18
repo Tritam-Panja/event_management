@@ -24,7 +24,9 @@ interface NavItem {
 
 const ADMIN_NAV_ITEMS: NavItem[] = [
   { to: '/admin', label: 'Bookings', permission: PERMISSIONS.BOOKINGS_READ, end: true },
-  { to: '/admin/catalogue', label: 'Catalogue Copy', permission: PERMISSIONS.CATALOGUE_EDIT_TEXT },
+  { to: '/admin/catalogue', label: 'Experiences', permission: PERMISSIONS.CATALOGUE_EDIT_TEXT },
+  { to: '/admin/categories', label: 'Categories', permission: PERMISSIONS.CATALOGUE_EDIT_TEXT },
+  { to: '/admin/addons', label: 'Add-ons', permission: PERMISSIONS.CATALOGUE_EDIT_TEXT },
   { to: '/admin/pricing', label: 'Pricing', permission: PERMISSIONS.CATALOGUE_EDIT_PRICE },
   { to: '/admin/slots', label: 'Slots', permission: PERMISSIONS.SLOTS_MANAGE },
   { to: '/admin/coupons', label: 'Coupons', permission: PERMISSIONS.COUPONS_MANAGE },

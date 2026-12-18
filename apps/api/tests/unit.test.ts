@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { NextFunction, Request, Response } from 'express';
 import {
   adminLoginSchema,
+  customisationFieldsSchema,
+  experienceUpdateSchema,
   formatINR,
   hasPermission,
   PERMISSIONS,
   pincodeCheckSchema,
   rupeesToPaise,
+  uploadUrlSchema,
 } from '@celebration/shared';
 import { parseEnv } from '../src/lib/env.js';
 import { NotFoundError, ValidationError } from '../src/lib/errors.js';
@@ -78,6 +81,33 @@ describe('Shared money & role helpers (no DB)', () => {
       password: 'secret-password',
     });
     expect(parsed.email).toBe('admin@example.com');
+  });
+
+  it('enforces strict catalogue Zod schemas, uploadUrlSchema, and customisationFieldsSchema', () => {
+    expect(
+      uploadUrlSchema.safeParse('/uploads/123e4567-e89b-12d3-a456-426614174000.webp').success,
+    ).toBe(true);
+    expect(uploadUrlSchema.safeParse('https://evil.example/foo.jpg').success).toBe(false);
+
+    expect(
+      experienceUpdateSchema.safeParse({
+        updatedAt: new Date().toISOString(),
+        ratingAvg: 5,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      customisationFieldsSchema.safeParse([
+        { key: 'banner_name', label: 'Name on Banner', type: 'text', required: true },
+        { key: 'theme_colour', label: 'Colour', type: 'select', required: true, options: ['Gold'] },
+      ]).success,
+    ).toBe(true);
+
+    expect(
+      customisationFieldsSchema.safeParse([
+        { key: 'bad_select', label: 'Choice', type: 'select', required: true },
+      ]).success,
+    ).toBe(false);
   });
 });
 
