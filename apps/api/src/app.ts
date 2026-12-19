@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import express, {
   type NextFunction,
   type Request,
@@ -22,6 +23,9 @@ import { errorHandler, notFoundHandler } from './lib/middleware/errorHandler.js'
 import { authRouter } from './modules/auth/routes.js';
 import { catalogueAdminRouter, uploadsAdminRouter } from './modules/catalogue/routes.js';
 import { getUploadRoot } from './modules/catalogue/upload.js';
+import { publicRouter, serviceAreasPublicRouter } from './modules/public/routes.js';
+import { createSeoRouter } from './modules/seo/routes.js';
+import { clearSeoCache } from './modules/seo/service.js';
 
 const WEBHOOK_PREFIX = '/api/payments/webhook/';
 
@@ -107,7 +111,21 @@ export function createApp(env: Env = getEnv()): express.Express {
     }) as unknown as RequestHandler,
   );
 
+  // Clear SEO HTML & sitemap cache after any successful non-GET admin mutation
+  app.use('/api/admin', (req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+      res.on('finish', () => {
+        if (res.statusCode >= 200 && res.statusCode < 400) {
+          clearSeoCache();
+        }
+      });
+    }
+    next();
+  });
+
   app.use('/api/auth', authRouter);
+  app.use('/api/public', publicRouter);
+  app.use('/api/service-areas', serviceAreasPublicRouter);
   app.use('/api/admin/catalogue', catalogueAdminRouter);
   app.use('/api/admin/uploads', uploadsAdminRouter);
 
@@ -167,6 +185,31 @@ export function createApp(env: Env = getEnv()): express.Express {
       data: payload,
     });
   });
+
+  // Unknown /api/* routes always return JSON 404, never HTML
+  app.use('/api', notFoundHandler);
+
+  const seo = createSeoRouter(env);
+  app.get('/sitemap.xml', seo.sitemapHandler);
+  app.get('/robots.txt', seo.robotsHandler);
+
+  if (env.WEB_DIST_DIR) {
+    const webDistRoot = path.resolve(env.WEB_DIST_DIR);
+    app.use(
+      '/assets',
+      express.static(path.join(webDistRoot, 'assets'), {
+        maxAge: '365d',
+        immutable: true,
+        fallthrough: false,
+      }) as unknown as RequestHandler,
+    );
+    app.use(
+      express.static(webDistRoot, {
+        index: false,
+      }) as unknown as RequestHandler,
+    );
+    app.use(seo.pageHandler);
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);

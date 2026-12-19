@@ -408,12 +408,44 @@ async function main() {
 
   // 7. Settings
   const settingsData: Array<{ key: string; value: unknown }> = [
+    { key: 'site_name', value: 'Celebration Mumbai' },
     { key: 'advance_percentage', value: 50 },
     { key: 'hold_minutes', value: 10 },
     { key: 'min_lead_hours', value: 6 },
     { key: 'whatsapp_number', value: '+919800000000' },
+    { key: 'support_phone', value: '+919800000000' },
+    {
+      key: 'cancellation_summary',
+      value:
+        'Free rescheduling up to 24 hours before your slot. Cancellations within 24 hours are subject to material costs.',
+    },
     { key: 'owner_email', value: 'hello@celebration-mumbai.example' },
     { key: 'slot_generation_days', value: 60 },
+    {
+      key: 'faq_items',
+      value: [
+        {
+          question: 'Which areas in Mumbai do you serve?',
+          answer:
+            'We serve major Mumbai neighbourhoods from Colaba to Borivali and Powai.\nEnter your 6-digit pincode on the home page or at checkout to check availability and travel charges.',
+        },
+        {
+          question: 'How early should I book a celebration setup?',
+          answer:
+            'Most setups can be booked at least 6 hours in advance, while custom marquee proposals require 24 hours.',
+        },
+        {
+          question: 'Can I customise balloon colours and banner names?',
+          answer:
+            'Yes. Every experience lets you enter the banner name, milestone age, and preferred colour palette.',
+        },
+        {
+          question: 'How much advance payment is needed to confirm a slot?',
+          answer:
+            'You pay 50% online to lock your date and time slot, and the remaining balance on completion.',
+        },
+      ],
+    },
     {
       key: 'why_choose_us',
       value: [

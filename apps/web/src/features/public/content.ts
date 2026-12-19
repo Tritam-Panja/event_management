@@ -1,0 +1,78 @@
+export const PUBLIC_COPY = {
+  brandName: 'Celebration Mumbai',
+  cityBadge: 'Mumbai',
+  hero: {
+    headline: 'Memorable Celebrations & Surprises Across Mumbai',
+    subtext:
+      'Birthday balloon decor, romantic candlelight dinners, anniversary setups, and baby showers delivered at your doorstep.',
+    browseCta: 'Browse experiences',
+    pincodeLabel: 'Check Mumbai pincode availability',
+    pincodePlaceholder: 'Enter 6-digit pincode (e.g. 400050)',
+    pincodeButton: 'Check',
+  },
+  sections: {
+    categoriesTitle: 'What are you celebrating?',
+    somethingElseTitle: 'Something else?',
+    somethingElseSubtitle: 'Chat on WhatsApp for custom ideas',
+    featuredTitle: 'Featured experiences',
+    featuredViewAll: 'View all',
+    howItWorksTitle: 'How it works',
+    whyChooseUsTitle: 'Why choose us',
+    reviewsTitle: 'Customer reviews',
+    trustTitle: 'Trusted across Mumbai',
+    faqTitle: 'Frequently asked questions',
+  },
+  howItWorksSteps: [
+    {
+      step: '1',
+      title: 'Pick an experience',
+      description: 'Choose a decor or surprise setup and pick your preferred package and add-ons.',
+    },
+    {
+      step: '2',
+      title: 'Set area and date',
+      description: 'Enter your Mumbai pincode and select an available date and time slot.',
+    },
+    {
+      step: '3',
+      title: 'Customise',
+      description: 'Share the banner name, milestone age, and colour preferences.',
+    },
+    {
+      step: '4',
+      title: 'Confirm booking',
+      description: 'Verify your phone via OTP, pay the advance online, and track your booking.',
+    },
+  ],
+  ctaBand: {
+    title: 'Planning a celebration in Mumbai?',
+    subtitle: 'Browse ready-to-book setups or reach out for custom decor requests.',
+    buttonLabel: 'Explore experiences',
+  },
+  listing: {
+    allExperiencesTitle: 'All Mumbai Experiences',
+    allExperiencesIntro: 'Browse birthday, anniversary, candlelight, and surprise setups across Mumbai.',
+    allChipLabel: 'All',
+    showMoreLabel: 'Show more experiences',
+    relatedCategoriesTitle: 'More celebration categories',
+    emptyMessage: 'No experiences match your current filters.',
+  },
+  detail: {
+    bookingOpensSoon: 'Booking opens soon',
+    bookingOpensSoonSubtext: 'Contact us on WhatsApp to reserve this setup.',
+    bookNowLabel: 'Book now',
+    descriptionTitle: 'Description',
+    includedTitle: "What's included",
+    goodToKnowTitle: 'Good to know',
+    reviewsTitle: 'Customer reviews',
+    faqsTitle: 'Frequently asked questions',
+  },
+  footer: {
+    celebrateHeading: 'Celebrate',
+    companyHeading: 'Company',
+    helpHeading: 'Help',
+    legalHeading: 'Legal',
+    socialHeading: 'Follow us',
+  },
+  whatsappPrefill: 'Hi! I would like to enquire about a celebration setup in Mumbai.',
+} as const;

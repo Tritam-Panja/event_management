@@ -42,6 +42,10 @@ export const envSchema = z.object({
   ADMIN_EMAIL: z.string().email('ADMIN_EMAIL must be a valid email'),
   ADMIN_PASSWORD: z.string().min(8, 'ADMIN_PASSWORD must be at least 8 characters'),
   UPLOAD_DIR: z.string().min(1).default('./uploads'),
+  WEB_DIST_DIR: z
+    .string()
+    .optional()
+    .transform((val) => (val && val.trim().length > 0 ? val.trim() : undefined)),
   PAYMENT_PROVIDER: z.enum(['mock', 'razorpay']).default('mock'),
   SMS_PROVIDER: z.enum(['console', 'msg91']).default('console'),
   EMAIL_PROVIDER: z.enum(['console', 'smtp']).default('console'),

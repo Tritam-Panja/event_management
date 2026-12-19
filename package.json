@@ -17,7 +17,8 @@
     "db:studio": "npm run db:studio -w @celebration/api",
     "create-admin": "npm run create-admin -w @celebration/api",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "seo:preview": "npm run build && node -e \"import('node:path').then(p=>{process.env.WEB_DIST_DIR=p.resolve('apps/web/dist'); return import('./apps/api/dist/server.js');})\""
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",

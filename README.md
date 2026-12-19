@@ -141,5 +141,45 @@ npm run db:studio   # Open Prisma Studio (requires PostgreSQL)
 
 ### Tests & Database Requirements
 
-- **Pure unit tests** (`apps/api/tests/unit.test.ts`): Test `@celebration/shared` helpers, Zod env parsing, and central error handling. **No database required.**
-- **Integration / health DB checks**: Require PostgreSQL running (`docker compose up -d` or local Postgres).
+- **Pure unit tests** (`apps/api/tests/unit.test.ts`): Test `@celebration/shared` helpers, Zod env parsing, central error handling, and SEO escaping. **No database required.**
+- **Integration / health DB checks**: Require PostgreSQL running (`docker compose up -d` or local Postgres). Run with `npm run test:integration -w @celebration/api`.
+
+---
+
+## 4. Production SEO HTML Injection & Testing (`WEB_DIST_DIR`)
+
+In production, Express serves the built `apps/web/dist` directory (`WEB_DIST_DIR`) and injects per-page `<title>`, `<meta name="description">`, `<link rel="canonical">`, Open Graph / Twitter tags, and JSON-LD directly from PostgreSQL.
+
+- **Nginx routing**: Proxy `/api`, `/uploads`, `/sitemap.xml`, `/robots.txt`, and public page routes to Express (or serve `/assets` directly from `apps/web/dist/assets` with `immutable` caching and pass all HTML routes to Express).
+- **Important deploy note**: Express reads `WEB_DIST_DIR/index.html` once at startup and caches it in memory. Always reload/restart the API process (`pm2 reload api`) on every deploy.
+
+### Testing Injected SEO Tags Locally
+
+```bash
+npm run seo:preview
+```
+
+In another terminal, inspect an experience page, `/sitemap.xml`, and `/robots.txt`:
+
+```bash
+curl -i http://localhost:4000/experience/rose-gold-sequins-birthday-backdrop
+curl -i http://localhost:4000/sitemap.xml
+curl -i http://localhost:4000/robots.txt
+```
+
+### Checking WhatsApp Link Previews
+
+1. Expose your local `seo:preview` port (`4000`) over HTTPS using a tunnel (such as `cloudflared tunnel --url http://localhost:4000`), or deploy to staging.
+2. Paste the URL into a WhatsApp chat or the [Facebook Sharing Debugger](https://developers.facebook.com/tools/debug/) to inspect `og:title`, `og:description`, and `og:image`.
+
+---
+
+## 5. Pre-Launch Checklist
+
+Before going live with real traffic:
+
+- Remove or replace all **seeded sample reviews** (fake reviews in `Product` / `AggregateRating` structured data can be penalised by search engines).
+- Remove or replace the **seeded sample coupons** (`CELEBRATE10`, `FLAT300`) and **placeholder SVG images** under `apps/web/public/placeholders/`.
+- Replace placeholder **CMS page copy** (`about`, `terms`, `privacy`, `refund-policy`), **`support_phone`**, **`whatsapp_number`**, **`owner_email`**, and **`social_links`** in Admin Settings.
+- Remove or rotate the seeded `STAFF` demo account (`staff.demo@celebration.local`) and ensure `ADMIN_PASSWORD` is a strong unique password.
+

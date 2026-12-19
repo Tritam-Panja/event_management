@@ -2,15 +2,23 @@ import { describe, expect, it } from 'vitest';
 import type { NextFunction, Request, Response } from 'express';
 import {
   adminLoginSchema,
+  buildCustomisationAnswersSchema,
   customisationFieldsSchema,
   experienceUpdateSchema,
   formatINR,
   hasPermission,
+  leadCreateSchema,
   PERMISSIONS,
   pincodeCheckSchema,
+  publicListingQuerySchema,
   rupeesToPaise,
   uploadUrlSchema,
 } from '@celebration/shared';
+import {
+  escapeHtml,
+  safeJsonLd,
+  truncateMetaDescription,
+} from '../src/modules/seo/service.js';
 import { parseEnv } from '../src/lib/env.js';
 import { NotFoundError, ValidationError } from '../src/lib/errors.js';
 import { errorHandler } from '../src/lib/middleware/errorHandler.js';
@@ -108,6 +116,62 @@ describe('Shared money & role helpers (no DB)', () => {
         { key: 'bad_select', label: 'Choice', type: 'select', required: true },
       ]).success,
     ).toBe(false);
+  });
+
+  it('builds dynamic customisationAnswers Zod schema and validates listing query params', () => {
+    const answersSchema = buildCustomisationAnswersSchema([
+      { key: 'banner_name', label: 'Banner Name', type: 'text', required: true },
+      { key: 'age', label: 'Age', type: 'number', required: false },
+      {
+        key: 'palette',
+        label: 'Palette',
+        type: 'select',
+        required: true,
+        options: ['Gold', 'Pastel'],
+      },
+    ]);
+
+    expect(
+      answersSchema.safeParse({ banner_name: 'Aarav', age: '25', palette: 'Gold' }).success,
+    ).toBe(true);
+    expect(
+      answersSchema.safeParse({ banner_name: '', age: '25', palette: 'Gold' }).success,
+    ).toBe(false);
+    expect(
+      answersSchema.safeParse({ banner_name: 'Aarav', age: 'abc', palette: 'Gold' }).success,
+    ).toBe(false);
+    expect(
+      answersSchema.safeParse({ banner_name: 'Aarav', age: '25', palette: 'Invalid' }).success,
+    ).toBe(false);
+
+    expect(publicListingQuerySchema.safeParse({ limit: 49 }).success).toBe(false);
+    expect(
+      publicListingQuerySchema.safeParse({ minPricePaise: 5000, maxPricePaise: 1000 }).success,
+    ).toBe(false);
+    expect(publicListingQuerySchema.safeParse({ minRating: 6 }).success).toBe(false);
+  });
+
+  it('normalizes lead phone numbers, lowercases email, and escapes HTML/JSON-LD safely', () => {
+    const lead = leadCreateSchema.parse({
+      name: '  Aarav\x00 Mehta ',
+      phone: '+91 98765-43210',
+      email: '  USER@Example.COM ',
+      message: 'Need a birthday setup in Bandra next week.',
+    });
+    expect(lead.phone).toBe('9876543210');
+    expect(lead.email).toBe('user@example.com');
+    expect(lead.name).toBe('Aarav Mehta');
+
+    const nasty = 'Rock & Roll "VIP" </script><script>alert(1)</script>';
+    expect(escapeHtml(nasty)).not.toContain('<');
+    expect(escapeHtml(nasty)).toContain('&amp;');
+    expect(escapeHtml(nasty)).toContain('&quot;');
+
+    const jsonLd = safeJsonLd({ name: nasty });
+    expect(jsonLd).not.toContain('</script>');
+    expect(jsonLd).toContain('\\u003c/script>');
+
+    expect(truncateMetaDescription('a '.repeat(100), 155).length).toBeLessThanOrEqual(155);
   });
 });
 
