@@ -32,3 +32,17 @@ export function rupeesToPaise(rupees: number | string): number {
   const paise = Number(wholePart) * 100 + Number(paddedFrac);
   return negative ? -paise : paise;
 }
+
+/**
+ * Round half up on integer paise for percentage calculations (discounts, advance due).
+ * E.g. 50% of 101 paise = (101 * 50 + 50) / 100 = 51 paise.
+ */
+export function roundHalfUpPercent(amountPaise: number, percent: number): number {
+  if (!Number.isInteger(amountPaise) || amountPaise < 0) {
+    throw new RangeError(`Expected non-negative integer paise, received: ${amountPaise}`);
+  }
+  if (!Number.isInteger(percent) || percent < 0 || percent > 100) {
+    throw new RangeError(`Expected integer percent 0..100, received: ${percent}`);
+  }
+  return Math.floor((amountPaise * percent + 50) / 100);
+}

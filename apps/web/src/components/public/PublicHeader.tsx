@@ -17,8 +17,16 @@ import {
 } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { useCustomer } from '@/features/customer/useCustomer';
 import { PUBLIC_COPY } from '@/features/public/content';
 
 interface SuggestionOption {
@@ -31,6 +39,7 @@ export function PublicHeader({ navCategories }: { navCategories: PublicCategory[
   const navigate = useNavigate();
   const listboxId = useId();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const { customer, logout } = useCustomer();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -181,13 +190,49 @@ export function PublicHeader({ navCategories }: { navCategories: PublicCategory[
                 >
                   Help
                 </Link>
-                <Link
-                  to="/login"
-                  className="block py-1 font-medium"
-                  onClick={() => setMobileOpen(false)}
-                >
-                  Login
-                </Link>
+                {customer ? (
+                  <>
+                    <Link
+                      to="/account/profile"
+                      className="block py-1 font-medium"
+                      onClick={() => setMobileOpen(false)}
+                    >
+                      My Account
+                    </Link>
+                    <Link
+                      to="/account/addresses"
+                      className="block py-1"
+                      onClick={() => setMobileOpen(false)}
+                    >
+                      Saved Addresses
+                    </Link>
+                    <Link
+                      to="/account/bookings"
+                      className="block py-1"
+                      onClick={() => setMobileOpen(false)}
+                    >
+                      My Bookings
+                    </Link>
+                    <button
+                      type="button"
+                      className="block py-1 text-left text-destructive"
+                      onClick={() => {
+                        setMobileOpen(false);
+                        void logout();
+                      }}
+                    >
+                      Logout
+                    </button>
+                  </>
+                ) : (
+                  <Link
+                    to="/login"
+                    className="block py-1 font-medium"
+                    onClick={() => setMobileOpen(false)}
+                  >
+                    Login
+                  </Link>
+                )}
               </div>
             </SheetContent>
           </Sheet>
@@ -259,11 +304,36 @@ export function PublicHeader({ navCategories }: { navCategories: PublicCategory[
               Help
             </Button>
           </Link>
-          <Link to="/login">
-            <Button variant="outline" size="sm">
-              Login
-            </Button>
-          </Link>
+          {customer ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button variant="outline" size="sm">
+                    {customer.name ? customer.name.split(' ')[0] : 'Account'}
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => navigate('/account/profile')}>
+                  My Account
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate('/account/addresses')}>
+                  Saved Addresses
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate('/account/bookings')}>
+                  My Bookings
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => void logout()}>Logout</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <Link to="/login">
+              <Button variant="outline" size="sm">
+                Login
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
 

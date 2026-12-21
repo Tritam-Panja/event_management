@@ -9,12 +9,14 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run tests/unit.test.ts",
-    "test:integration": "vitest run tests/auth.integration.test.ts tests/catalogue.integration.test.ts tests/public.integration.test.ts tests/seo.integration.test.ts",
+    "test:integration": "vitest run tests/auth.integration.test.ts tests/catalogue.integration.test.ts tests/public.integration.test.ts tests/seo.integration.test.ts tests/availability.integration.test.ts tests/customer-auth.integration.test.ts tests/booking.integration.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
-    "create-admin": "tsx scripts/create-admin.ts"
+    "create-admin": "tsx scripts/create-admin.ts",
+    "slots:generate": "tsx scripts/generate-slots.ts",
+    "holds:expire": "tsx scripts/expire-holds.ts"
   },
   "dependencies": {
     "@celebration/shared": "*",

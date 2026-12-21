@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   bookingSelectionSchema,
@@ -13,7 +13,6 @@ import {
   type ServiceAreaCheckResponse,
 } from '@celebration/shared';
 import { apiFetch, buildApiUrl } from '@/api/client';
-import { buildWhatsAppHref } from '@/components/public/CategoryTileGrid';
 import { Section } from '@/components/public/Section';
 import {
   Accordion,
@@ -30,16 +29,16 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { PUBLIC_COPY } from './content';
+import { saveBookingDraft } from '@/features/customer/bookingDraft';
 import { getEarliestBookableDateIST, isDateDisabledIST, toISTDateString } from './istDate';
-import { USE_BOOKING_STUBS } from './stubs/config';
+import { addDaysToYmd } from '@celebration/shared';
+import { fetchPricingQuote } from '@/features/booking/api';
 import { checkServiceAreaPincode } from './stubs/pincodeStub';
-import { fetchPricingQuote } from './stubs/quoteStub';
-import { fetchExperienceSlots } from './stubs/slotsStub';
+import { fetchExperienceSlots } from './stubs/slotsApi';
 
 export function ExperienceDetailPage() {
   const { slug = '' } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const location = useLocation();
   const bookingPanelRef = useRef<HTMLDivElement | null>(null);
 
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
@@ -95,32 +94,30 @@ export function ExperienceDetailPage() {
 
   const selectedDateStr = selectedDate ? toISTDateString(selectedDate) : '';
 
-  const slotsEndStr = useMemo(() => {
-    const d = new Date(`${earliestDateIST}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + 30);
-    return d.toISOString().slice(0, 10);
-  }, [earliestDateIST]);
+  const slotsEndStr = useMemo(
+    () => addDaysToYmd(earliestDateIST, 30),
+    [earliestDateIST],
+  );
 
-  const { data: slotsData } = useQuery({
+  const {
+    data: slotsData,
+    isLoading: loadingSlots,
+    isError: slotsError,
+  } = useQuery({
     queryKey: ['public', 'slots', exp?.id, earliestDateIST, slotsEndStr],
-    enabled: Boolean(exp?.id) && USE_BOOKING_STUBS,
+    enabled: Boolean(exp?.id),
     queryFn: () => fetchExperienceSlots(exp!.id, earliestDateIST, slotsEndStr),
   });
 
   const daySlots = useMemo(() => {
     if (!slotsData || !selectedDateStr) return [];
-    return slotsData.slots.filter((s) => s.slotDate === selectedDateStr && !s.isBlocked);
+    return slotsData.slots.filter((s) => s.slotDate === selectedDateStr);
   }, [slotsData, selectedDateStr]);
 
   const selectedPackage = useMemo(
     () => exp?.packages.find((p) => p.id === packageId) ?? null,
     [exp, packageId],
   );
-
-  const selectedAddonPrices = useMemo(() => {
-    if (!exp) return [];
-    return exp.addons.filter((a) => addonIds.includes(a.id)).map((a) => a.pricePaise);
-  }, [exp, addonIds]);
 
   const { data: quote } = useQuery<PricingQuoteResponse>({
     queryKey: [
@@ -129,14 +126,15 @@ export function ExperienceDetailPage() {
       exp?.id,
       packageId,
       addonIds,
-      pincodeResult?.serviceable ? pincodeResult.travelChargePaise : 0,
+      pincodeResult?.serviceable ? pincodeResult.pincode : null,
     ],
-    enabled: Boolean(exp && selectedPackage) && USE_BOOKING_STUBS,
+    enabled: Boolean(exp && selectedPackage),
     queryFn: () =>
       fetchPricingQuote({
-        packagePricePaise: selectedPackage!.pricePaise,
-        addonPricesPaise: selectedAddonPrices,
-        travelChargePaise: pincodeResult?.serviceable ? (pincodeResult.travelChargePaise ?? 0) : 0,
+        experienceId: exp!.id,
+        packageId,
+        addonIds,
+        ...(pincodeResult?.serviceable ? { pincode: pincodeResult.pincode } : {}),
       }),
   });
 
@@ -159,7 +157,7 @@ export function ExperienceDetailPage() {
     return missing;
   }, [selectedPackage, pincodeResult, slotId, customisationValidation.success]);
 
-  const canBookNow = USE_BOOKING_STUBS && missingItems.length === 0;
+  const canBookNow = missingItems.length === 0;
 
   const handlePincodeCheck = async () => {
     setPincodeError(null);
@@ -191,7 +189,10 @@ export function ExperienceDetailPage() {
       pincode: pincodeResult.pincode,
       customisationAnswers: customisationValidation.success ? customisationValidation.data : {},
     });
-    navigate('/checkout', { state: { selection, experienceTitle: exp.title, quote } });
+    saveBookingDraft(selection);
+    navigate('/checkout', {
+      state: { selection, experienceTitle: exp.title, experienceSlug: exp.slug, quote },
+    });
   };
 
   if (isLoading) {
@@ -232,17 +233,6 @@ export function ExperienceDetailPage() {
   }
 
   const mainImage = exp.images[selectedImageIdx] ?? exp.images[0] ?? null;
-  const currentUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}${location.pathname}`
-      : `/experience/${exp.slug}`;
-  const whatsappHref = exp.goodToKnow.whatsappNumber
-    ? buildWhatsAppHref(
-        exp.goodToKnow.whatsappNumber,
-        currentUrl,
-        `Hi! I want to enquire about "${exp.title}"`,
-      )
-    : null;
 
   const badgeLabel =
     exp.badge === 'HOT_SELLER'
@@ -448,20 +438,6 @@ export function ExperienceDetailPage() {
                 <CardTitle className="text-lg">Book this experience</CardTitle>
               </CardHeader>
               <CardContent className="space-y-5">
-                {!USE_BOOKING_STUBS ? (
-                  <div className="space-y-3">
-                    <p className="text-sm font-medium">{PUBLIC_COPY.detail.bookingOpensSoon}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {PUBLIC_COPY.detail.bookingOpensSoonSubtext}
-                    </p>
-                    {whatsappHref && (
-                      <a href={whatsappHref} target="_blank" rel="noopener noreferrer">
-                        <Button className="w-full">Enquire on WhatsApp</Button>
-                      </a>
-                    )}
-                  </div>
-                ) : (
-                  <>
                     {/* 1. Package selector */}
                     <div className="space-y-2">
                       <Label>1. Choose package</Label>
@@ -478,7 +454,10 @@ export function ExperienceDetailPage() {
                                 type="radio"
                                 name="packageId"
                                 checked={packageId === pkg.id}
-                                onChange={() => setPackageId(pkg.id)}
+                                onChange={() => {
+                                  setPackageId(pkg.id);
+                                  setSlotId('');
+                                }}
                               />
                               <span className="font-medium">{pkg.name}</span>
                             </span>
@@ -579,7 +558,13 @@ export function ExperienceDetailPage() {
                           <div className="text-xs text-muted-foreground">
                             Slots for {selectedDateStr}:
                           </div>
-                          {daySlots.length === 0 ? (
+                          {slotsError ? (
+                            <p className="text-xs text-destructive">
+                              Unable to load slots right now. Please try again shortly.
+                            </p>
+                          ) : loadingSlots ? (
+                            <p className="text-xs text-muted-foreground">Loading slots...</p>
+                          ) : daySlots.length === 0 ? (
                             <p className="text-xs text-muted-foreground">No slots available.</p>
                           ) : (
                             <div className="flex flex-wrap gap-2">
@@ -589,10 +574,11 @@ export function ExperienceDetailPage() {
                                   type="button"
                                   size="sm"
                                   variant={slotId === slot.id ? 'default' : 'outline'}
-                                  disabled={slot.remaining <= 0}
+                                  disabled={!slot.available}
                                   onClick={() => setSlotId(slot.id)}
                                 >
-                                  {slot.startTime}–{slot.endTime} ({slot.remaining} left)
+                                  {slot.startTime}–{slot.endTime} (
+                                  {slot.available ? `${slot.remaining} left` : 'Sold out'})
                                 </Button>
                               ))}
                             </div>
@@ -691,8 +677,6 @@ export function ExperienceDetailPage() {
                     >
                       {PUBLIC_COPY.detail.bookNowLabel}
                     </Button>
-                  </>
-                )}
               </CardContent>
             </Card>
           </div>
@@ -705,25 +689,17 @@ export function ExperienceDetailPage() {
           <div className="text-xs text-muted-foreground">Total</div>
           <div className="text-base font-bold">{formatINR(displayPricePaise)}</div>
         </div>
-        {USE_BOOKING_STUBS ? (
-          <Button
-            onClick={() => {
-              if (canBookNow) {
-                handleBookNow();
-              } else {
-                bookingPanelRef.current?.scrollIntoView({ behavior: 'auto' });
-              }
-            }}
-          >
-            {PUBLIC_COPY.detail.bookNowLabel}
-          </Button>
-        ) : (
-          whatsappHref && (
-            <a href={whatsappHref} target="_blank" rel="noopener noreferrer">
-              <Button>WhatsApp</Button>
-            </a>
-          )
-        )}
+        <Button
+          onClick={() => {
+            if (canBookNow) {
+              handleBookNow();
+            } else {
+              bookingPanelRef.current?.scrollIntoView({ behavior: 'auto' });
+            }
+          }}
+        >
+          {PUBLIC_COPY.detail.bookNowLabel}
+        </Button>
       </div>
     </div>
   );

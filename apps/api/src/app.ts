@@ -21,9 +21,18 @@ import { createOriginCheckMiddleware } from './lib/middleware/originCheck.js';
 import { attachUser, requireAuth, requirePermission, requireRole } from './lib/middleware/auth.js';
 import { errorHandler, notFoundHandler } from './lib/middleware/errorHandler.js';
 import { authRouter } from './modules/auth/routes.js';
+import { availabilityAdminRouter } from './modules/availability/routes.js';
+import { bookingRouter, pricingRouter } from './modules/booking/routes.js';
 import { catalogueAdminRouter, uploadsAdminRouter } from './modules/catalogue/routes.js';
 import { getUploadRoot } from './modules/catalogue/upload.js';
-import { publicRouter, serviceAreasPublicRouter } from './modules/public/routes.js';
+import { settingsAdminRouter } from './modules/content/admin.js';
+import { couponRouter } from './modules/coupon/routes.js';
+import { customerRouter } from './modules/customer/routes.js';
+import {
+  experiencesPublicRouter,
+  publicRouter,
+  serviceAreasPublicRouter,
+} from './modules/public/routes.js';
 import { createSeoRouter } from './modules/seo/routes.js';
 import { clearSeoCache } from './modules/seo/service.js';
 
@@ -124,9 +133,16 @@ export function createApp(env: Env = getEnv()): express.Express {
   });
 
   app.use('/api/auth', authRouter);
+  app.use('/api/me', customerRouter);
+  app.use('/api/pricing', pricingRouter);
+  app.use('/api/coupons', couponRouter);
+  app.use('/api/bookings', bookingRouter);
   app.use('/api/public', publicRouter);
   app.use('/api/service-areas', serviceAreasPublicRouter);
+  app.use('/api/experiences', experiencesPublicRouter);
   app.use('/api/admin/catalogue', catalogueAdminRouter);
+  app.use('/api/admin/availability', availabilityAdminRouter);
+  app.use('/api/admin/settings', settingsAdminRouter);
   app.use('/api/admin/uploads', uploadsAdminRouter);
 
   if (env.NODE_ENV !== 'production') {

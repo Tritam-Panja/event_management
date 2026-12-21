@@ -7,7 +7,33 @@ import { AdminLoginPage } from '@/features/auth/AdminLoginPage';
 import { HealthPage } from '@/features/health/HealthPage';
 import { HomePage } from '@/features/public/HomePage';
 import { PublicLayout } from '@/features/public/PublicLayout';
-import { PlaceholderPage } from '@/features/public/PublicPlaceholders';
+import { CustomerGuard } from '@/features/customer/CustomerGuard';
+import { CustomerLoginPage } from '@/features/customer/CustomerLoginPage';
+
+const CheckoutPage = lazy(() =>
+  import('@/features/booking/CheckoutPage').then((m) => ({ default: m.CheckoutPage })),
+);
+const BookingPaymentPlaceholderPage = lazy(() =>
+  import('@/features/booking/BookingPaymentPlaceholderPage').then((m) => ({
+    default: m.BookingPaymentPlaceholderPage,
+  })),
+);
+
+const CustomerProfilePage = lazy(() =>
+  import('@/features/customer/CustomerProfilePage').then((m) => ({
+    default: m.CustomerProfilePage,
+  })),
+);
+const CustomerAddressesPage = lazy(() =>
+  import('@/features/customer/CustomerAddressesPage').then((m) => ({
+    default: m.CustomerAddressesPage,
+  })),
+);
+const CustomerBookingsPage = lazy(() =>
+  import('@/features/customer/CustomerBookingsPage').then((m) => ({
+    default: m.CustomerBookingsPage,
+  })),
+);
 
 const CategoryListingPage = lazy(() =>
   import('@/features/public/CategoryListingPage').then((m) => ({ default: m.CategoryListingPage })),
@@ -148,34 +174,57 @@ export function App() {
           <Route
             path="/checkout"
             element={
-              <PublicLayout>
-                <PlaceholderPage
-                  title="Checkout"
-                  description="Customer OTP verification, payment, and booking confirmation will be implemented in the checkout phase."
-                />
-              </PublicLayout>
+              <PublicSuspense>
+                <CheckoutPage />
+              </PublicSuspense>
+            }
+          />
+          <Route
+            path="/bookings/:id/pay"
+            element={
+              <PublicSuspense>
+                <CustomerGuard>
+                  <BookingPaymentPlaceholderPage />
+                </CustomerGuard>
+              </PublicSuspense>
             }
           />
           <Route
             path="/login"
             element={
               <PublicLayout>
-                <PlaceholderPage
-                  title="Customer Sign In"
-                  description="Phone OTP customer login will be implemented in the checkout & customer auth phase."
-                />
+                <CustomerLoginPage />
               </PublicLayout>
+            }
+          />
+          <Route
+            path="/account/profile"
+            element={
+              <PublicSuspense>
+                <CustomerGuard>
+                  <CustomerProfilePage />
+                </CustomerGuard>
+              </PublicSuspense>
+            }
+          />
+          <Route
+            path="/account/addresses"
+            element={
+              <PublicSuspense>
+                <CustomerGuard>
+                  <CustomerAddressesPage />
+                </CustomerGuard>
+              </PublicSuspense>
             }
           />
           <Route
             path="/account/bookings"
             element={
-              <PublicLayout>
-                <PlaceholderPage
-                  title="My Bookings"
-                  description="Track your Mumbai celebration bookings here once customer login is enabled."
-                />
-              </PublicLayout>
+              <PublicSuspense>
+                <CustomerGuard>
+                  <CustomerBookingsPage />
+                </CustomerGuard>
+              </PublicSuspense>
             }
           />
           <Route path="/health" element={<HealthPage />} />

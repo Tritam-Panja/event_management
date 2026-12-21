@@ -3,6 +3,9 @@ import { PERMISSIONS } from '@celebration/shared';
 import { AdminGuard, PermissionGuard } from '@/features/auth/AdminGuard';
 import { AdminLayout } from './AdminLayout';
 import { AdminSectionPlaceholder } from './AdminSectionPlaceholder';
+import { ServiceAreasPage } from '@/features/availability/ServiceAreasPage';
+import { SettingsPage } from '@/features/availability/SettingsPage';
+import { SlotsPage } from '@/features/availability/SlotsPage';
 import { AddonsPage } from '@/features/catalogue/AddonsPage';
 import { CategoriesPage } from '@/features/catalogue/CategoriesPage';
 import { ExperienceEditorPage } from '@/features/catalogue/ExperienceEditorPage';
@@ -71,10 +74,7 @@ export default function AdminRoutes() {
             path="slots"
             element={
               <PermissionGuard permission={PERMISSIONS.SLOTS_MANAGE}>
-                <AdminSectionPlaceholder
-                  title="Slots & Availability"
-                  description="Manage slot templates, dated slot capacities, and blocks."
-                />
+                <SlotsPage />
               </PermissionGuard>
             }
           />
@@ -126,10 +126,7 @@ export default function AdminRoutes() {
             path="service-areas"
             element={
               <PermissionGuard permission={PERMISSIONS.SERVICE_AREAS_MANAGE}>
-                <AdminSectionPlaceholder
-                  title="Service Areas"
-                  description="Admin-only Mumbai pincode serviceability and travel charges."
-                />
+                <ServiceAreasPage />
               </PermissionGuard>
             }
           />
@@ -137,10 +134,7 @@ export default function AdminRoutes() {
             path="settings"
             element={
               <PermissionGuard permission={PERMISSIONS.SETTINGS_MANAGE}>
-                <AdminSectionPlaceholder
-                  title="Settings"
-                  description="Admin-only platform settings and CMS pages."
-                />
+                <SettingsPage />
               </PermissionGuard>
             }
           />

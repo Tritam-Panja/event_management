@@ -16,6 +16,8 @@
     "db:seed": "npm run db:seed -w @celebration/api",
     "db:studio": "npm run db:studio -w @celebration/api",
     "create-admin": "npm run create-admin -w @celebration/api",
+    "slots:generate": "npm run slots:generate -w @celebration/api",
+    "holds:expire": "npm run holds:expire -w @celebration/api",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "seo:preview": "npm run build && node -e \"import('node:path').then(p=>{process.env.WEB_DIST_DIR=p.resolve('apps/web/dist'); return import('./apps/api/dist/server.js');})\""

@@ -5,11 +5,16 @@ import {
   publicHomeResponseSchema,
   publicListingQuerySchema,
   publicSearchQuerySchema,
+  publicSlotsQuerySchema,
   serviceAreaCheckQuerySchema,
   slugSchema,
 } from '@celebration/shared';
+import { z } from 'zod';
 import { NotFoundError } from '../../lib/errors.js';
-import { checkPublicServiceArea } from '../availability/public.service.js';
+import {
+  checkPublicServiceArea,
+  getPublicExperienceSlots,
+} from '../availability/public.service.js';
 import {
   getPublicExperienceBySlug,
   getPublicHomeCatalogue,
@@ -122,6 +127,25 @@ export async function submitContactLeadHandler(req: Request, res: Response, next
     const input = leadCreateSchema.parse(req.body);
     const data = await submitContactLead(input);
     res.status(201).json({ ok: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+const uuidParam = z.string().uuid();
+
+export async function getPublicExperienceSlotsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const experienceId = uuidParam.parse(req.params.id);
+    const { from, to } = publicSlotsQuerySchema.parse(req.query);
+    const data = await getPublicExperienceSlots(experienceId, from, to);
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, data });
   } catch (err) {
     next(err);
   }

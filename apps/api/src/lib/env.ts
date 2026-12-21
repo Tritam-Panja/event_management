@@ -48,7 +48,50 @@ export const envSchema = z.object({
     .transform((val) => (val && val.trim().length > 0 ? val.trim() : undefined)),
   PAYMENT_PROVIDER: z.enum(['mock', 'razorpay']).default('mock'),
   SMS_PROVIDER: z.enum(['console', 'msg91']).default('console'),
+  MSG91_AUTH_KEY: z
+    .string()
+    .optional()
+    .transform((val) => (val && val.trim().length > 0 ? val.trim() : undefined)),
+  MSG91_TEMPLATE_ID: z
+    .string()
+    .optional()
+    .transform((val) => (val && val.trim().length > 0 ? val.trim() : undefined)),
+  MSG91_SENDER_ID: z
+    .string()
+    .optional()
+    .transform((val) => (val && val.trim().length > 0 ? val.trim() : undefined)),
   EMAIL_PROVIDER: z.enum(['console', 'smtp']).default('console'),
+}).superRefine((env, ctx) => {
+  if (env.NODE_ENV === 'production' && env.SMS_PROVIDER === 'console') {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['SMS_PROVIDER'],
+      message: 'SMS_PROVIDER cannot be "console" in production',
+    });
+  }
+  if (env.SMS_PROVIDER === 'msg91') {
+    if (!env.MSG91_AUTH_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['MSG91_AUTH_KEY'],
+        message: 'MSG91_AUTH_KEY is required when SMS_PROVIDER=msg91',
+      });
+    }
+    if (!env.MSG91_TEMPLATE_ID) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['MSG91_TEMPLATE_ID'],
+        message: 'MSG91_TEMPLATE_ID is required when SMS_PROVIDER=msg91',
+      });
+    }
+    if (!env.MSG91_SENDER_ID) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['MSG91_SENDER_ID'],
+        message: 'MSG91_SENDER_ID is required when SMS_PROVIDER=msg91',
+      });
+    }
+  }
 });
 
 export type Env = z.infer<typeof envSchema>;

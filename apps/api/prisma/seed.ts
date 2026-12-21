@@ -412,7 +412,7 @@ async function main() {
     { key: 'advance_percentage', value: 50 },
     { key: 'hold_minutes', value: 10 },
     { key: 'min_lead_hours', value: 6 },
-    { key: 'whatsapp_number', value: '+919800000000' },
+    { key: 'whatsapp_number', value: '919800000000' },
     { key: 'support_phone', value: '+919800000000' },
     {
       key: 'cancellation_summary',

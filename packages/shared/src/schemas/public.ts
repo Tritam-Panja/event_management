@@ -5,6 +5,7 @@ import {
   slugSchema,
   type CustomisationField,
 } from './catalogue.js';
+import { indianPhoneSchema, stripControlChars } from '../phone.js';
 
 export const publicChildCategorySchema = z.object({
   id: z.string().uuid(),
@@ -326,7 +327,7 @@ export const publicSlotItemSchema = z.object({
   startTime: z.string(),
   endTime: z.string(),
   remaining: z.number().int().min(0),
-  isBlocked: z.boolean(),
+  available: z.boolean(),
 });
 
 export const publicSlotsResponseSchema = z.object({
@@ -336,41 +337,9 @@ export const publicSlotsResponseSchema = z.object({
 export type PublicSlotItem = z.infer<typeof publicSlotItemSchema>;
 export type PublicSlotsResponse = z.infer<typeof publicSlotsResponseSchema>;
 
-export const pricingQuoteRequestSchema = z.object({
-  experienceId: z.string().uuid(),
-  packageId: z.string().uuid(),
-  addonIds: z.array(z.string().uuid()).default([]),
-  pincode: z.string().trim().regex(/^\d{6}$/).optional(),
-  couponCode: z.string().trim().optional(),
-});
-
-export const pricingQuoteResponseSchema = z.object({
-  packagePricePaise: z.number().int().min(0),
-  addonsTotalPaise: z.number().int().min(0),
-  travelChargePaise: z.number().int().min(0),
-  discountPaise: z.number().int().min(0),
-  totalPaise: z.number().int().min(0),
-  advanceDuePaise: z.number().int().min(0),
-});
-
-export type PricingQuoteRequest = z.infer<typeof pricingQuoteRequestSchema>;
-export type PricingQuoteResponse = z.infer<typeof pricingQuoteResponseSchema>;
-
 // ============================================================================
 // LEADS, CMS PAGES & OFFERS
 // ============================================================================
-
-function stripControlChars(val: string): string {
-  // eslint-disable-next-line no-control-regex
-  return val.replace(/[\x00-\x1F\x7F]/g, '');
-}
-
-export function normalizeIndianPhone(raw: string): string {
-  const digits = raw.replace(/[\s\-()]/g, '');
-  if (digits.startsWith('+91')) return digits.slice(3);
-  if (digits.startsWith('91') && digits.length === 12) return digits.slice(2);
-  return digits;
-}
 
 export const leadCreateSchema = z
   .object({
@@ -378,10 +347,7 @@ export const leadCreateSchema = z
       .string()
       .transform(stripControlChars)
       .pipe(z.string().trim().min(2, 'Enter your name').max(100)),
-    phone: z
-      .string()
-      .transform((val) => normalizeIndianPhone(stripControlChars(val)))
-      .pipe(z.string().regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit Indian mobile number')),
+    phone: indianPhoneSchema,
     email: z
       .string()
       .transform((val) => stripControlChars(val).trim().toLowerCase())

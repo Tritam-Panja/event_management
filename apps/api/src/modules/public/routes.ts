@@ -5,6 +5,7 @@ import {
   checkServiceAreaHandler,
   getPublicCmsPageHandler,
   getPublicExperienceHandler,
+  getPublicExperienceSlotsHandler,
   getPublicHomeHandler,
   getPublicListingHandler,
   getPublicOffersHandler,
@@ -44,3 +45,6 @@ publicRouter.post('/leads', leadSubmitLimiter, submitContactLeadHandler);
 
 export const serviceAreasPublicRouter = Router();
 serviceAreasPublicRouter.get('/check', publicLookupLimiter, checkServiceAreaHandler);
+
+export const experiencesPublicRouter = Router();
+experiencesPublicRouter.get('/:id/slots', publicLookupLimiter, getPublicExperienceSlotsHandler);

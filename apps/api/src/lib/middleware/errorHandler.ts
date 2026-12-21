@@ -68,6 +68,19 @@ export function errorHandler(
     return;
   }
 
+  const dbErr = err as { code?: string; meta?: { driverAdapterError?: { cause?: { originalCode?: string } } } } | null;
+  const pgCode = dbErr?.meta?.driverAdapterError?.cause?.originalCode ?? dbErr?.code;
+  if (pgCode === '23514') {
+    res.status(409).json({
+      ok: false,
+      error: {
+        code: 'CONFLICT',
+        message: 'Operation violates a database constraint',
+      },
+    });
+    return;
+  }
+
   logger.error({ err, requestId: req.id, path: req.path }, 'Unhandled application error');
 
   res.status(500).json({

@@ -1,16 +1,27 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { NextFunction, Request, Response } from 'express';
 import {
   adminLoginSchema,
+  adminSettingsUpdateSchema,
+  assertValidBookingTransition,
   buildCustomisationAnswersSchema,
+  canTransitionBookingStatus,
   customisationFieldsSchema,
+  customerProfileUpdateSchema,
   experienceUpdateSchema,
   formatINR,
+  getTodayIST,
   hasPermission,
+  isSlotAfterLeadTimeIST,
   leadCreateSchema,
+  maskPhone,
+  normalizeIndianPhone,
+  otpSendSchema,
+  otpVerifySchema,
   PERMISSIONS,
   pincodeCheckSchema,
   publicListingQuerySchema,
+  roundHalfUpPercent,
   rupeesToPaise,
   uploadUrlSchema,
 } from '@celebration/shared';
@@ -22,6 +33,9 @@ import {
 import { parseEnv } from '../src/lib/env.js';
 import { NotFoundError, ValidationError } from '../src/lib/errors.js';
 import { errorHandler } from '../src/lib/middleware/errorHandler.js';
+import { logger } from '../src/lib/logger.js';
+import { Msg91SmsProvider, SmsDeliveryError } from '../src/lib/sms/index.js';
+import { hashOtpCode, verifyOtpDigest } from '../src/modules/auth/otp.service.js';
 import {
   getSessionTtlMs,
   isRateLimitLocked,
@@ -173,6 +187,27 @@ describe('Shared money & role helpers (no DB)', () => {
 
     expect(truncateMetaDescription('a '.repeat(100), 155).length).toBeLessThanOrEqual(155);
   });
+
+  it('handles IST midnight boundaries and lead-time cutoff with injected clock', () => {
+    const justBeforeIstMidnight = new Date('2026-12-20T18:29:00.000Z'); // 23:59 IST on Dec 20
+    const justAfterIstMidnight = new Date('2026-12-20T18:31:00.000Z'); // 00:01 IST on Dec 21
+
+    expect(getTodayIST(justBeforeIstMidnight)).toBe('2026-12-20');
+    expect(getTodayIST(justAfterIstMidnight)).toBe('2026-12-21');
+
+    // 10:00 IST on Dec 21 is 10h away at 00:01 IST, so 6h lead passes, 12h lead fails
+    expect(isSlotAfterLeadTimeIST('2026-12-21', '10:00', 6, justAfterIstMidnight)).toBe(true);
+    expect(isSlotAfterLeadTimeIST('2026-12-21', '10:00', 12, justAfterIstMidnight)).toBe(false);
+  });
+
+  it('validates adminSettingsUpdateSchema strictly', () => {
+    expect(adminSettingsUpdateSchema.safeParse({ advance_percentage: 50 }).success).toBe(true);
+    expect(adminSettingsUpdateSchema.safeParse({ advance_percentage: 101 }).success).toBe(false);
+    expect(adminSettingsUpdateSchema.safeParse({ hold_minutes: 4 }).success).toBe(false);
+    expect(adminSettingsUpdateSchema.safeParse({ slot_generation_days: 181 }).success).toBe(false);
+    expect(adminSettingsUpdateSchema.safeParse({ whatsapp_number: '+91-987' }).success).toBe(false);
+    expect(adminSettingsUpdateSchema.safeParse({ unknown_key: 'bad' }).success).toBe(false);
+  });
 });
 
 describe('Auth lockout & session expiry logic (no DB)', () => {
@@ -242,6 +277,129 @@ describe('Environment parsing (no DB)', () => {
     expect(() => parseEnv({ ...validEnv, DATABASE_URL: '' })).toThrow(
       /Invalid environment configuration/,
     );
+  });
+
+  it('refuses SMS_PROVIDER=console in production and requires MSG91 vars when msg91 is selected', () => {
+    expect(() =>
+      parseEnv({ ...validEnv, NODE_ENV: 'production', SMS_PROVIDER: 'console' }),
+    ).toThrow(/cannot be "console" in production/);
+
+    expect(() =>
+      parseEnv({ ...validEnv, SMS_PROVIDER: 'msg91' }),
+    ).toThrow(/MSG91_AUTH_KEY is required/);
+
+    const validProd = parseEnv({
+      ...validEnv,
+      NODE_ENV: 'production',
+      SMS_PROVIDER: 'msg91',
+      MSG91_AUTH_KEY: 'key_123',
+      MSG91_TEMPLATE_ID: 'tpl_123',
+      MSG91_SENDER_ID: 'CELEBR',
+    });
+    expect(validProd.SMS_PROVIDER).toBe('msg91');
+  });
+});
+
+describe('Indian phone normalization, OTP HMAC, and MSG91 adapter (no DB)', () => {
+  it('normalizes Indian mobile numbers consistently and masks them', () => {
+    expect(normalizeIndianPhone('+91 98765 43210')).toBe('9876543210');
+    expect(normalizeIndianPhone('09876543210')).toBe('9876543210');
+    expect(normalizeIndianPhone('919876543210')).toBe('9876543210');
+    expect(otpSendSchema.safeParse({ phone: '09876543210' }).success).toBe(true);
+    expect(otpSendSchema.safeParse({ phone: '5876543210' }).success).toBe(false);
+    expect(otpVerifySchema.safeParse({ phone: '9876543210', code: '123456' }).success).toBe(true);
+    expect(
+      customerProfileUpdateSchema.safeParse({ name: 'Asha', phone: '9876543210' }).success,
+    ).toBe(false);
+    expect(maskPhone('9876543210')).toBe('******3210');
+  });
+
+  it('computes and verifies HMAC-SHA256 OTP digests in constant time', () => {
+    const secret = 'test_session_secret_at_least_16_chars';
+    const digest = hashOtpCode('9876543210', '482910', secret);
+    expect(verifyOtpDigest(digest, hashOtpCode('9876543210', '482910', secret))).toBe(true);
+    expect(verifyOtpDigest(digest, hashOtpCode('9876543210', '000000', secret))).toBe(false);
+    expect(verifyOtpDigest(digest, hashOtpCode('9876543211', '482910', secret))).toBe(false);
+  });
+
+  it('MSG91 adapter handles success, failure, and timeout without logging code or authkey', async () => {
+    const secretKey = 'super_secret_msg91_authkey';
+    const otpCode = '739204';
+    const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+
+    try {
+      const okFetch = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(JSON.stringify({ type: 'success', message: 'req_1' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+      const provider = new Msg91SmsProvider(
+        { authKey: secretKey, templateId: 'tpl_1', senderId: 'CELEBR' },
+        okFetch,
+      );
+      await expect(provider.sendOtp('9876543210', otpCode)).resolves.toBeUndefined();
+      expect(okFetch).toHaveBeenCalledTimes(1);
+
+      const failFetch = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(JSON.stringify({ type: 'error', message: 'Invalid template' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+      const failProvider = new Msg91SmsProvider(
+        { authKey: secretKey, templateId: 'tpl_1', senderId: 'CELEBR' },
+        failFetch,
+      );
+      await expect(failProvider.sendOtp('9876543210', otpCode)).rejects.toThrow(
+        SmsDeliveryError,
+      );
+
+      const timeoutFetch = vi
+        .fn<typeof fetch>()
+        .mockRejectedValue(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+      const timeoutProvider = new Msg91SmsProvider(
+        { authKey: secretKey, templateId: 'tpl_1', senderId: 'CELEBR' },
+        timeoutFetch,
+      );
+      await expect(timeoutProvider.sendOtp('9876543210', otpCode)).rejects.toThrow(
+        SmsDeliveryError,
+      );
+
+      const loggedText = JSON.stringify(warnSpy.mock.calls) + JSON.stringify(infoSpy.mock.calls);
+      expect(loggedText).not.toContain(otpCode);
+      expect(loggedText).not.toContain(secretKey);
+    } finally {
+      warnSpy.mockRestore();
+      infoSpy.mockRestore();
+    }
+  });
+});
+
+describe('roundHalfUpPercent and booking state machine (no DB)', () => {
+  it('rounds half up on integer paise boundaries', () => {
+    expect(roundHalfUpPercent(0, 50)).toBe(0);
+    expect(roundHalfUpPercent(1, 50)).toBe(1);
+    expect(roundHalfUpPercent(101, 50)).toBe(51);
+    expect(roundHalfUpPercent(99, 50)).toBe(50);
+    expect(roundHalfUpPercent(100, 15)).toBe(15);
+    expect(roundHalfUpPercent(333, 15)).toBe(50); // 333 * 15 = 4995 -> (4995 + 50)/100 = 50.45 -> 50
+    expect(roundHalfUpPercent(334, 15)).toBe(50); // 334 * 15 = 5010 -> 50
+    expect(roundHalfUpPercent(337, 15)).toBe(51); // 337 * 15 = 5055 -> (5055 + 50)/100 = 51
+    expect(() => roundHalfUpPercent(-1, 50)).toThrow(RangeError);
+    expect(() => roundHalfUpPercent(10.5, 50)).toThrow(RangeError);
+    expect(() => roundHalfUpPercent(100, 101)).toThrow(RangeError);
+  });
+
+  it('enforces allowed booking status transitions', () => {
+    expect(canTransitionBookingStatus('PENDING_PAYMENT', 'NEW')).toBe(true);
+    expect(canTransitionBookingStatus('PENDING_PAYMENT', 'EXPIRED')).toBe(true);
+    expect(canTransitionBookingStatus('NEW', 'CONFIRMED')).toBe(true);
+    expect(canTransitionBookingStatus('CONFIRMED', 'COMPLETED')).toBe(true);
+    expect(canTransitionBookingStatus('EXPIRED', 'NEW')).toBe(false);
+    expect(canTransitionBookingStatus('CANCELLED', 'CONFIRMED')).toBe(false);
+    expect(() => assertValidBookingTransition('EXPIRED', 'NEW')).toThrow(/Invalid booking status/);
   });
 });
 
